@@ -4,14 +4,17 @@ globalThis.__customLogger = customLogger;
 import AFRAME from 'aframe';
 
 // モジュール自体の subscribe/publish 関数を直接使う（clientを直接触らない）
-import * as metawork from './lib/metaworkMqttClient.js';
-import { userUUID } from './lib/cookie_id.js';
+import * as metawork from '@ucl-nuee/metawork-protocol/metaworkMqttClient.js';
+import { userUUID } from '@ucl-nuee/metawork-protocol/cookie_id.js';
 
 AFRAME.registerComponent('metawork-publisher', {
   schema: {
     codeType: { type: 'string', default: 'v8' },
     topicExt: { type: 'string', default: '' },
     model: { type: 'string', default: '' },
+    triggerStateComponent: {type: 'string'},
+    triggerStatePropertiy: {type: 'string', default: 'triggerdownState'},
+    publishPerTick: { type: 'number', default: 0 }, // per tick
   },
 
   handleJointMoveTo: function (payload) {
@@ -19,6 +22,8 @@ AFRAME.registerComponent('metawork-publisher', {
     // 2台のロボットを分離するためtopicExtを使う。(ロボット側がpayloadに
     // extを含めて送信することとする)
     // 劉ver.に合わせて"right/joint", "left/joint"のようにする。
+    globalThis.__customLogger.warn('payload.ext:', payload.ext,
+				   'schema ext:', this.data.topicExt);
     if (payload.ext === this.data.topicExt ||
         (!payload.ext && !this.data.topicExt)) {
       this.topicExtConsistent = true;
@@ -36,6 +41,23 @@ AFRAME.registerComponent('metawork-publisher', {
   },
 
   init: function () {
+    const onload = () => {
+      if (this.data.triggerStateComponent &&
+	  this.data.triggerStatePropertiy &&
+	  this.el.components[this.data.triggerStateComponent]) {
+	this.triggerState = this.el.components[this.data.triggerStateComponent];
+	// console.warn(this.triggerState.data);
+	// console.warn(this.triggerState.name);
+	// console.warn(JSON.parse(JSON.stringify(this.triggerState))); これはエラーになる
+	// this.griggerStateが有効ならば
+	// tickで、this.triggerState[this.data.triggerStatePropertiy]がtrueのときのみpublishする
+      }
+    };
+    if (this.el.hasLoaded) {
+      onload();
+    } else {
+      this.el.addEventListener('loaded', onload, {once: true});
+    }
     // 状態管理変数の初期化
     this.robotId = null;
     this.topicExtConsistent = false;
@@ -57,17 +79,18 @@ AFRAME.registerComponent('metawork-publisher', {
       
       // callback2: 'dev/userUUID' トピックのメッセージを受信したとき
       const callback2 = (payload) => {
-        this.robotId = payload.robotId;
+	// console.warn('callback2s payload:', payload);
+        this.robotId = payload.devId;
 
         // callback3: 'robot/robotId' トピックを購読
-        const unsub3 = metawork.subscribe(`robot/${payload.robotId}`,
+        const unsub3 = metawork.subscribe(`robot/${this.robotId}`,
                                           (payload2) => {
                                             this.handleJointMoveTo(payload2);
                                           });
         if (unsub3) this.unsubscribes.push(unsub3); // 解除関数をストック
 
         // マネージャーへ JSON 文字列にして publish
-        metawork.publish(`dev/${payload.robotId}`, JSON.stringify({
+        metawork.publish(`dev/${this.robotId}`, JSON.stringify({
           controller: "browser",
           devId: userUUID,
         }));
@@ -87,15 +110,33 @@ AFRAME.registerComponent('metawork-publisher', {
 
   },
 
+  update: function () {
+    this.tickIntervalCount = 0; // tickのカウンタをリセット
+  },
   tick: function () {
+    if (this.tickIntervalCount < this.data.publishPerTick) {
+      this.tickIntervalCount++;
+      return; // まだカウントが満たされていない場合は送信しない
+    }
+    this.tickIntervalCount = 0; // カウンタをリセット
+    // globalThis.__customLogger.warn('tick: robotId:', this.robotId,
+    // 				   'topicExtConsistent:', this.topicExtConsistent,
+    // 				   'triggerState component name:', this.triggerState?.name);
+
     // 全ての条件が揃っている場合のみ毎フレーム送信
-    if (this.el.workerData?.current?.joints && this.robotId && this.topicExtConsistent) {
+    if (this.el.workerData?.current?.joints && this.robotId &&
+	this.topicExtConsistent &&
+	(!this.triggerState ||
+	 this.triggerState[this.data.triggerStatePropertiy])) {
       const jointData = this.el.workerData.current.joints;
       const payload = {
         timestamp: Date.now(),
-        joint: jointData,
+        joint: Array.from(jointData),
       };
-      const topic = `control/${userUUID}/${this.data.topicExt}/${this.robotId}`;
+      // const topic = `control/${userUUID}/${this.data.topicExt}/${this.robotId}`;
+      const topic = `control/${this.data.topicExt}/${userUUID}`;
+      // globalThis.__customLogger.warn('metawork-publisher: Publishing to topic:', topic,
+      // 				     'payload:', JSON.stringify(payload));
       metawork.publish(topic, JSON.stringify(payload));
     }
   },

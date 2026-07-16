@@ -1,13 +1,28 @@
 {
-  "name": "@ucl-nuee/metawork-protocol",
-  "version": "1.0.0",
+  "name": "@ucl-nuee/metawork-aframe",
+  "version": "1.1.0",
   "description": "",
-  "main": "index.js",
+  "type": "module",
+  "exports": {
+    ".": "src/metaworkPublisher.js"
+  },
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "packageManager": "pnpm@10.15.1"
+  "packageManager": "pnpm@10.15.1",
+  "dependencies": {
+    "@ucl-nuee/metawork-protocol" : "workspace:*"
+  },
+  "peerDependencies": {
+    "@ucl-nuee/metawork-protocol" : "workspace:*"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "aframe": "^1.8.0",
+    "eslint": "^10.7.0",
+    "globals": "^17.7.0"
+  }
 }

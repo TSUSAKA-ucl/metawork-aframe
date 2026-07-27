@@ -34,7 +34,7 @@ AFRAME.registerComponent('metawork-publisher', {
                                        payload);
       }
     } else {
-      this.topicExtConsistent = false;
+      // this.topicExtConsistent = false;
       globalThis.__customLogger.warn('Received payload with inconsistent ext:',
                                      payload.ext, 'expected:', this.data.topicExt);
     }
@@ -120,6 +120,7 @@ AFRAME.registerComponent('metawork-publisher', {
     }
     this.tickIntervalCount = 0; // カウンタをリセット
     // globalThis.__customLogger.warn('tick: robotId:', this.robotId,
+    // 				   'topicExt:', this.topicExt,
     // 				   'topicExtConsistent:', this.topicExtConsistent,
     // 				   'triggerState component name:', this.triggerState?.name);
 
